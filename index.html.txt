@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ALIFE</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#10b981" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body class="bg-emerald-50 min-h-screen text-slate-800 flex flex-col items-center p-4">
+  <div id="app" class="w-full max-w-md bg-white rounded-3xl shadow-lg p-6 space-y-6 mt-4">
+    <div class="flex items-center justify-between border-b pb-3">
+      <div>
+        <h1 class="text-2xl font-bold text-emerald-700">ALIFE</h1>
+        <p id="localTimeDisplay" class="text-xs text-slate-500">當地時間載入中...</p>
+      </div>
+      <div class="text-right">
+        <span class="text-[11px] uppercase tracking-wider text-slate-400 block">00:00 刷新倒數</span>
+        <span id="resetCountdown" class="text-sm font-mono font-semibold text-emerald-600">--:--:--</span>
+      </div>
+    </div>
+
+    <!-- 登入區塊 -->
+    <div id="loginSection" class="space-y-4">
+      <h2 class="text-base font-semibold">電話號碼登入與連接</h2>
+      <div class="flex gap-2">
+        <input id="countryCode" type="text" value="+852" class="w-20 border rounded-xl px-3 py-2 text-sm" />
+        <input id="phoneInput" type="tel" placeholder="電話號碼 (例: 91234567)" class="flex-1 border rounded-xl px-3 py-2 text-sm" />
+      </div>
+      <input id="nicknameInput" type="text" placeholder="你的暱稱 (例: 阿明)" class="w-full border rounded-xl px-3 py-2 text-sm" />
+      <div id="recaptcha-container"></div>
+      <button id="sendOtpBtn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl transition">
+        發送驗證碼並登入
+      </button>
+
+      <div id="otpBox" class="hidden space-y-2 pt-2 border-t">
+        <input id="otpInput" type="text" placeholder="輸入 6 位數驗證碼" class="w-full border rounded-xl px-3 py-2 text-sm" />
+        <button id="verifyOtpBtn" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 rounded-xl transition">
+          確認驗證碼
+        </button>
+      </div>
+    </div>
+
+    <!-- 主畫面：ALIFE 掣 + 連接好友 -->
+    <div id="mainSection" class="hidden space-y-6">
+      <div class="flex items-center justify-between bg-emerald-50 px-4 py-2.5 rounded-2xl text-sm">
+        <span>已登入：<strong id="currentUserLabel"></strong></span>
+        <button id="logoutBtn" class="text-xs text-rose-600 underline">登出</button>
+      </div>
+
+      <div class="flex flex-col items-center py-4 space-y-3">
+        <button id="alifeBtn"
+          class="w-44 h-44 rounded-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-2xl font-extrabold shadow-xl transition flex flex-col items-center justify-center">
+          <span>ALIFE</span>
+          <span id="alifeStatusText" class="text-xs font-normal mt-1">今日可用 1 次</span>
+        </button>
+        <p id="lastPressedInfo" class="text-xs text-slate-500"></p>
+      </div>
+
+      <!-- 連接其他用家 -->
+      <div class="space-y-3 border-t pt-4">
+        <h3 class="text-sm font-semibold">連接其他用家電話號碼</h3>
+        <div class="flex gap-2">
+          <input id="friendPhoneInput" type="tel" placeholder="輸入好友電話 (含區號, 例: +85298765432)"
+            class="flex-1 border rounded-xl px-3 py-2 text-sm" />
+          <button id="addFriendBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-semibold">
+            連接
+          </button>
+        </div>
+        <ul id="friendsList" class="space-y-2 text-sm"></ul>
+      </div>
+
+      <!-- 通知紀錄 -->
+      <div class="space-y-2 border-t pt-4">
+        <h3 class="text-sm font-semibold">今日 ALIFE 通知</h3>
+        <ul id="notifList" class="space-y-1.5 text-xs text-slate-600 max-h-36 overflow-y-auto"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈出視窗：THANKS YOU FOR ALIVE TODAY -->
+  <div id="thankModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl font-bold">✓</div>
+      <h2 class="text-xl font-extrabold text-emerald-700 tracking-wide">THANKS YOU FOR ALIVE TODAY</h2>
+      <p class="text-sm text-slate-600">已通知你連接的用家，今日次數已使用（當地時間 00:00 自動刷新）。</p>
+      <button id="closeModalBtn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl">
+        知道了
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDPz7MMVSqKU4i4wUN0LZ7JmuEyh3FxoVE",
+      authDomain: "alife-caa7b.firebaseapp.com",
+      projectId: "alife-caa7b",
+      storageBucket: "alife-caa7b.firebasestorage.app",
+      messagingSenderId: "54054559658",
+      appId: "1:54054559658:web:12720cc112f63a4c4395d3"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    let currentPhone = null;
+    let currentUserData = { name: "", lastAlifeDate: "", friends: [] };
+    let confirmationResult = null;
+    let unsubscribeUser = null;
+    let unsubscribeNotif = null;
+
+    function getLocalTodayString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function updateClocks() {
+      const now = new Date();
+      document.getElementById("localTimeDisplay").textContent =
+        `當地時間：${now.toLocaleString("zh-HK")}`;
+
+      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+      const diffMs = Math.max(0, nextMidnight - now);
+      const hrs = String(Math.floor(diffMs / 3600000)).padStart(2, "0");
+      const mins = String(Math.floor((diffMs % 3600000) / 60000)).padStart(2, "0");
+      const secs = String(Math.floor((diffMs % 60000) / 1000)).padStart(2, "0");
+      document.getElementById("resetCountdown").textContent = `${hrs}:${mins}:${secs}`;
+
+      if (currentPhone) {
+        refreshAlifeButtonState();
+      }
+    }
+
+    function refreshAlifeButtonState() {
+      const today = getLocalTodayString();
+      const alreadyPressedToday = currentUserData.lastAlifeDate === today;
+      const btn = document.getElementById("alifeBtn");
+      const statusText = document.getElementById("alifeStatusText");
+      const lastInfo = document.getElementById("lastPressedInfo");
+
+      btn.disabled = alreadyPressedToday;
+      statusText.textContent = alreadyPressedToday ? "今日已使用 (0/1)" : "今日可用 1 次";
+      lastInfo.textContent = currentUserData.lastAlifeDate
+        ? `上次紀錄日期：${currentUserData.lastAlifeDate}`
+        : "尚未有 ALIFE 紀錄";
+    }
+
+    function renderFriends(friends) {
+      const list = document.getElementById("friendsList");
+      list.innerHTML = "";
+      if (!friends || friends.length === 0) {
+        list.innerHTML = `<li class="text-slate-400 text-xs">尚未連接任何用家電話號碼。</li>`;
+        return;
+      }
+      friends.forEach((fPhone) => {
+        const li = document.createElement("li");
+        li.className = "flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl";
+        li.innerHTML = `<span class="font-mono text-xs">${fPhone}</span><span class="text-xs text-emerald-700">已連接</span>`;
+        list.appendChild(li);
+      });
+    }
+
+    async function setupUserSession(phoneNumber, nickname) {
+      currentPhone = phoneNumber;
+      const userRef = db.collection("users").doc(phoneNumber);
+      const snap = await userRef.get();
+
+      if (!snap.exists) {
+        await userRef.set({
+          phone: phoneNumber,
+          name: nickname || phoneNumber,
+          lastAlifeDate: "",
+          friends: []
+        });
+      } else if (nickname) {
+        await userRef.update({ name: nickname });
+      }
+
+      if ("Notification" in window && Notification.permission === "default") {
+        Notification.requestPermission();
+      }
+
+      document.getElementById("loginSection").classList.add("hidden");
+      document.getElementById("mainSection").classList.remove("hidden");
+      document.getElementById("currentUserLabel").textContent = `${nickname || phoneNumber} (${phoneNumber})`;
+
+      if (unsubscribeUser) unsubscribeUser();
+      unsubscribeUser = userRef.onSnapshot((doc) => {
+        if (doc.exists) {
+          currentUserData = Object.assign({ name: "", lastAlifeDate: "", friends: [] }, doc.data());
+          refreshAlifeButtonState();
+          renderFriends(currentUserData.friends);
+        }
+      });
+
+      if (unsubscribeNotif) unsubscribeNotif();
+      const today = getLocalTodayString();
+      let initialLoad = true;
+      unsubscribeNotif = db.collection("notifications")
+        .where("date", "==", today)
+        .onSnapshot((snapshot) => {
+          const notifList = document.getElementById("notifList");
+          const items = [];
+          snapshot.forEach((d) => items.push(d.data()));
+          items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          notifList.innerHTML = items.length
+            ? items.map((n) => `<li class="bg-emerald-50/70 px-3 py-1.5 rounded-lg">${n.message}</li>`).join("")
+            : `<li class="text-slate-400">今日暫無通知。</li>`;
+
+          if (!initialLoad) {
+            snapshot.docChanges().forEach((change) => {
+              if (change.type === "added") {
+                const data = change.doc.data();
+                const isConnectedFriend = (currentUserData.friends || []).includes(data.fromPhone);
+                if (isConnectedFriend && data.fromPhone !== currentPhone) {
+                  if ("Notification" in window && Notification.permission === "granted") {
+                    new Notification("ALIFE", { body: data.message });
+                  }
+                }
+              }
+            });
+          }
+          initialLoad = false;
+        });
+    }
+
+    document.getElementById("sendOtpBtn").addEventListener("click", async () => {
+      const code = document.getElementById("countryCode").value.trim() || "+852";
+      const rawPhone = document.getElementById("phoneInput").value.trim().replace(/\s+/g, "");
+      const nickname = document.getElementById("nicknameInput").value.trim();
+      const fullPhone = rawPhone.startsWith("+") ? rawPhone : `${code}${rawPhone}`;
+
+      if (!rawPhone) return alert("請輸入電話號碼");
+
+      try {
+        if (!window.recaptchaVerifier) {
+          window.recaptchaVerifier = new firebase.auth.RecaptchaVerifier("recaptcha-container", { size: "invisible" });
+        }
+        confirmationResult = await auth.signInWithPhoneNumber(fullPhone, window.recaptchaVerifier);
+        document.getElementById("otpBox").classList.remove("hidden");
+        alert("驗證碼已發送，請輸入 6 位數驗證碼。");
+      } catch (err) {
+        alert("發送失敗：" + err.message);
+      }
+    });
+
+    document.getElementById("verifyOtpBtn").addEventListener("click", async () => {
+      const otp = document.getElementById("otpInput").value.trim();
+      const nickname = document.getElementById("nicknameInput").value.trim();
+      if (!confirmationResult || !otp) return alert("請輸入驗證碼");
+
+      try {
+        const cred = await confirmationResult.confirm(otp);
+        await setupUserSession(cred.user.phoneNumber, nickname);
+      } catch (err) {
+        alert("驗證失敗：" + err.message);
+      }
+    });
+
+    document.getElementById("alifeBtn").addEventListener("click", async () => {
+      if (!currentPhone) return;
+      const today = getLocalTodayString();
+      if (currentUserData.lastAlifeDate === today) return;
+
+      const userRef = db.collection("users").doc(currentPhone);
+      await userRef.update({ lastAlifeDate: today });
+
+      const senderLabel = currentUserData.name ? `${currentUserData.name} (${currentPhone})` : currentPhone;
+      await db.collection("notifications").add({
+        fromPhone: currentPhone,
+        toPhones: currentUserData.friends || [],
+        message: `${senderLabel} 今日已按 ALIFE`,
+        date: today,
+        timestamp: Date.now()
+      });
+
+      const modal = document.getElementById("thankModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    });
+
+    document.getElementById("closeModalBtn").addEventListener("click", () => {
+      const modal = document.getElementById("thankModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    });
+
+    document.getElementById("addFriendBtn").addEventListener("click", async () => {
+      if (!currentPhone) return;
+      const friendPhone = document.getElementById("friendPhoneInput").value.trim().replace(/\s+/g, "");
+      if (!friendPhone) return;
+
+      const updatedFriends = Array.from(new Set([...(currentUserData.friends || []), friendPhone]));
+      await db.collection("users").doc(currentPhone).update({ friends: updatedFriends });
+      document.getElementById("friendPhoneInput").value = "";
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      await auth.signOut();
+      location.reload();
+    });
+
+    setInterval(updateClocks, 1000);
+    updateClocks();
+  </script>
+</body>
+</html>

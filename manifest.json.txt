@@ -1,0 +1,8 @@
+{
+  "name": "ALIFE",
+  "short_name": "ALIFE",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#ecfdf5",
+  "theme_color": "#10b981"
+}
